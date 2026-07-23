@@ -4,6 +4,7 @@
  */
 
 #include <cstdio>
+#include <new>
 
 #include <mcl/bit_cast.hpp>
 
@@ -63,6 +64,17 @@ CodePtr AddressSpace::ReverseGetEntryPoint(CodePtr host_pc) {
 CodePtr AddressSpace::GetOrEmit(IR::LocationDescriptor descriptor) {
     if (CodePtr block_entry = Get(descriptor)) {
         return block_entry;
+    }
+
+    try {
+        IR::Block ir_block = GenerateIR(descriptor);
+        const EmittedBlockInfo block_info = Emit(std::move(ir_block));
+        return block_info.entry_point;
+    } catch (const std::bad_alloc&) {
+        // Per-block bookkeeping outgrows the code cache it describes, so on a tight heap it is
+        // the maps rather than the cache that run out first. Dropping the cache reclaims them.
+        // This is notably important on Switch.
+        ClearCache();
     }
 
     IR::Block ir_block = GenerateIR(descriptor);
