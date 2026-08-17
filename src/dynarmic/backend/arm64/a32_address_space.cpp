@@ -158,6 +158,7 @@ static void* EmitExclusiveWriteCallTrampoline(oaknut::CodeGenerator& code, const
 A32AddressSpace::A32AddressSpace(const A32::UserConfig& conf)
         : AddressSpace(conf.code_cache_size)
         , conf(conf) {
+    code_cache_full_callback = conf.code_cache_full_callback;
     EmitPrelude();
 }
 

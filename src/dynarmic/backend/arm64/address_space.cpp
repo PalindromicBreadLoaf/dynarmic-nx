@@ -74,6 +74,9 @@ CodePtr AddressSpace::GetOrEmit(IR::LocationDescriptor descriptor) {
         // Per-block bookkeeping outgrows the code cache it describes, so on a tight heap it is
         // the maps rather than the cache that run out first. Dropping the cache reclaims them.
         // This is notably important on Switch.
+        if (code_cache_full_callback) {
+            code_cache_full_callback();
+        }
         ClearCache();
     }
 

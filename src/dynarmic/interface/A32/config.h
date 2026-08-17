@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -237,6 +238,9 @@ struct UserConfig {
     // Minimum size is about 8MiB. Maximum size is about 128MiB (arm64 host) or 2GiB (x64 host).
     // Maximum size is limited by the maximum length of a x86_64 / arm64 jump.
     size_t code_cache_size = 128 * 1024 * 1024;  // bytes
+
+    /// Invoked when a block fails to allocate and the whole code cache is dropped to recover.
+    std::function<void()> code_cache_full_callback = nullptr;
 
     /// Internal use only
     bool very_verbose_debugging_output = false;

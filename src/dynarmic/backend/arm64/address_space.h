@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <functional>
 #include <map>
 #include <optional>
 
@@ -70,6 +71,7 @@ protected:
     FakeCall FastmemCallback(u64 host_pc);
 
     const size_t code_cache_size;
+    std::function<void()> code_cache_full_callback;
     oaknut::CodeBlock mem;
     oaknut::CodeGenerator code;
 
