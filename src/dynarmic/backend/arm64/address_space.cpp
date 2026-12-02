@@ -5,6 +5,7 @@
 
 #include <cstdio>
 #include <new>
+#include <stdexcept>
 
 #include <mcl/bit_cast.hpp>
 
@@ -66,23 +67,22 @@ CodePtr AddressSpace::GetOrEmit(IR::LocationDescriptor descriptor) {
         return block_entry;
     }
 
-    try {
-        IR::Block ir_block = GenerateIR(descriptor);
-        const EmittedBlockInfo block_info = Emit(std::move(ir_block));
-        return block_info.entry_point;
-    } catch (const std::bad_alloc&) {
-        // Per-block bookkeeping outgrows the code cache it describes, so on a tight heap it is
-        // the maps rather than the cache that run out first. Dropping the cache reclaims them.
-        // This is notably important on Switch.
+    constexpr int retry_count = 4;
+    for (int attempt = 0; attempt < retry_count; ++attempt) {
+        try {
+            IR::Block ir_block = GenerateIR(descriptor);
+            const EmittedBlockInfo block_info = Emit(std::move(ir_block));
+            return block_info.entry_point;
+        } catch (const std::bad_alloc&) {
+        } catch (const std::length_error&) {
+        }
         if (code_cache_full_callback) {
             code_cache_full_callback();
         }
         ClearCache();
     }
 
-    IR::Block ir_block = GenerateIR(descriptor);
-    const EmittedBlockInfo block_info = Emit(std::move(ir_block));
-    return block_info.entry_point;
+    throw std::bad_alloc();
 }
 
 void AddressSpace::InvalidateBasicBlocks(const tsl::robin_set<IR::LocationDescriptor>& descriptors) {
