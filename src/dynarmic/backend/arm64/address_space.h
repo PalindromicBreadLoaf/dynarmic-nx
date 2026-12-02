@@ -7,6 +7,7 @@
 
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 
 #include <mcl/stdint.hpp>
@@ -46,6 +47,19 @@ public:
 
     void DumpDisassembly() const;
 
+    struct FastDispatchEntry {
+        u64 location_descriptor = ~u64{0};
+        CodePtr code_ptr = nullptr;
+    };
+    static constexpr size_t fast_dispatch_table_bits = 14;
+    static size_t FastDispatchIndex(u64 descriptor) {
+        return ((descriptor ^ (descriptor >> 32)) >> 1) & ((size_t{1} << fast_dispatch_table_bits) - 1);
+    }
+    // Remembers the block an indirect branch resolved to so the dispatcher can skip the C++ lookup.
+    void SetFastDispatch(IR::LocationDescriptor descriptor, CodePtr code_ptr) {
+        fast_dispatch_table[FastDispatchIndex(descriptor.Value())] = {descriptor.Value(), code_ptr};
+    }
+
 protected:
     virtual EmitConfig GetEmitConfig() = 0;
     virtual void RegisterNewBasicBlock(const IR::Block& block, const EmittedBlockInfo& block_info) = 0;
@@ -81,6 +95,9 @@ protected:
     std::map<CodePtr, IR::LocationDescriptor> reverse_block_entries;
     tsl::robin_map<CodePtr, EmittedBlockInfo> block_infos;
     tsl::robin_map<IR::LocationDescriptor, tsl::robin_set<CodePtr>> block_references;
+
+    void ClearFastDispatchTable();
+    std::unique_ptr<FastDispatchEntry[]> fast_dispatch_table;
 
     ExceptionHandler exception_handler;
     FastmemManager fastmem_manager;

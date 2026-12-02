@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: 0BSD
  */
 
+#include <algorithm>
 #include <cstdio>
 #include <new>
 #include <stdexcept>
@@ -26,6 +27,7 @@ AddressSpace::AddressSpace(size_t code_cache_size)
         : code_cache_size(code_cache_size)
         , mem(code_cache_size)
         , code(mem.wptr(), mem.xptr())
+        , fast_dispatch_table(std::make_unique<FastDispatchEntry[]>(size_t{1} << fast_dispatch_table_bits))
         , fastmem_manager(exception_handler) {
     ASSERT_MSG(code_cache_size <= 128 * 1024 * 1024, "code_cache_size > 128 MiB not currently supported");
 
@@ -99,12 +101,18 @@ void AddressSpace::InvalidateBasicBlocks(const tsl::robin_set<IR::LocationDescri
         RelinkForDescriptor(descriptor, nullptr);
 
         block_entries.erase(iter);
+        fast_dispatch_table[FastDispatchIndex(descriptor.Value())] = {};
     }
 
     ProtectCodeMemory();
 }
 
+void AddressSpace::ClearFastDispatchTable() {
+    std::fill_n(fast_dispatch_table.get(), size_t{1} << fast_dispatch_table_bits, FastDispatchEntry{});
+}
+
 void AddressSpace::ClearCache() {
+    ClearFastDispatchTable();
     block_entries.clear();
     reverse_block_entries.clear();
     block_infos.clear();

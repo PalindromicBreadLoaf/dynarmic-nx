@@ -322,6 +322,20 @@ void A32AddressSpace::EmitPrelude() {
             code.B(LE, return_from_run_code);
         }
 
+        oaknut::Label l_table, miss;
+
+        static_assert(offsetof(A32JitState, regs) + 16 * sizeof(u32) == offsetof(A32JitState, upper_location_descriptor));
+        code.LDUR(X0, Xstate, offsetof(A32JitState, regs) + 15 * sizeof(u32));
+        code.EOR(X1, X0, X0, LSR, 32);
+        code.UBFX(X1, X1, 1, fast_dispatch_table_bits);
+        code.LDR(X2, l_table);
+        code.ADD(X2, X2, X1, LSL, 4);
+        code.LDP(X3, X4, X2, 0);
+        code.CMP(X3, X0);
+        code.B(NE, miss);
+        code.BR(X4);
+        code.l(miss);
+
         code.LDR(X0, l_this);
         code.MOV(X1, Xstate);
         code.LDR(Xscratch0, l_addr);
@@ -329,7 +343,10 @@ void A32AddressSpace::EmitPrelude() {
         code.BR(X0);
 
         const auto fn = [](A32AddressSpace& self, A32JitState& context) -> CodePtr {
-            return self.GetOrEmit(context.GetLocationDescriptor());
+            const IR::LocationDescriptor descriptor = context.GetLocationDescriptor();
+            const CodePtr code_ptr = self.GetOrEmit(descriptor);
+            self.SetFastDispatch(descriptor, code_ptr);
+            return code_ptr;
         };
 
         code.align(8);
@@ -337,6 +354,8 @@ void A32AddressSpace::EmitPrelude() {
         code.dx(mcl::bit_cast<u64>(this));
         code.l(l_addr);
         code.dx(mcl::bit_cast<u64>(Common::FptrCast(fn)));
+        code.l(l_table);
+        code.dx(mcl::bit_cast<u64>(fast_dispatch_table.get()));
     }
 
     prelude_info.return_from_run_code = code.xptr<void*>();
