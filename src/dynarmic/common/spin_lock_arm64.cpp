@@ -3,8 +3,6 @@
  * SPDX-License-Identifier: 0BSD
  */
 
-#include <mutex>
-
 #include <oaknut/code_block.hpp>
 #include <oaknut/oaknut.hpp>
 
@@ -35,52 +33,17 @@ void EmitSpinLockUnlock(oaknut::CodeGenerator& code, oaknut::XReg ptr) {
     code.STLR(WZR, ptr);
 }
 
-namespace {
-
-struct SpinLockImpl {
-    SpinLockImpl();
-
-    void Initialize();
-
-    oaknut::CodeBlock mem;
-    oaknut::CodeGenerator code;
-
-    void (*lock)(volatile int*);
-    void (*unlock)(volatile int*);
-};
-
-std::once_flag flag;
-SpinLockImpl impl;
-
-SpinLockImpl::SpinLockImpl()
-        : mem{4096}
-        , code{mem.wptr(), mem.xptr()} {}
-
-void SpinLockImpl::Initialize() {
-    mem.unprotect();
-
-    lock = code.xptr<void (*)(volatile int*)>();
-    EmitSpinLockLock(code, X0);
-    code.RET();
-
-    unlock = code.xptr<void (*)(volatile int*)>();
-    EmitSpinLockUnlock(code, X0);
-    code.RET();
-
-    mem.protect();
-    mem.invalidate_all();
-}
-
-}  // namespace
-
 void SpinLock::Lock() {
-    std::call_once(flag, &SpinLockImpl::Initialize, impl);
-    impl.lock(&storage);
+    auto* word = reinterpret_cast<volatile int*>(&storage);
+    while (__atomic_exchange_n(word, 1, __ATOMIC_ACQUIRE) != 0) {
+        while (__atomic_load_n(word, __ATOMIC_RELAXED) != 0) {
+            asm volatile("yield");
+        }
+    }
 }
 
 void SpinLock::Unlock() {
-    std::call_once(flag, &SpinLockImpl::Initialize, impl);
-    impl.unlock(&storage);
+    __atomic_store_n(reinterpret_cast<volatile int*>(&storage), 0, __ATOMIC_RELEASE);
 }
 
 }  // namespace Dynarmic
