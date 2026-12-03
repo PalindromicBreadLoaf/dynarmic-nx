@@ -28,6 +28,10 @@ public:
 
     size_t GetProcessorCount() const;
 
+    /// Skips the lock when every processor is emulated on one host thread since contention
+    /// is then impossible.
+    void SetSingleThreaded(bool value) { single_threaded = value; }
+
     /// Marks a region containing [address, address+size) to be exclusive to
     /// processor processor_id.
     template<typename T, typename Function>
@@ -70,8 +74,16 @@ public:
 private:
     bool CheckAndClear(size_t processor_id, VAddr address);
 
-    void Lock();
-    void Unlock();
+    void Lock() {
+        if (!single_threaded) {
+            lock.Lock();
+        }
+    }
+    void Unlock() {
+        if (!single_threaded) {
+            lock.Unlock();
+        }
+    }
 
     friend volatile int* GetExclusiveMonitorLockPointer(ExclusiveMonitor*);
     friend size_t GetExclusiveMonitorProcessorCount(ExclusiveMonitor*);
@@ -81,6 +93,7 @@ private:
     static constexpr VAddr RESERVATION_GRANULE_MASK = 0xFFFF'FFFF'FFFF'FFFFull;
     static constexpr VAddr INVALID_EXCLUSIVE_ADDRESS = 0xDEAD'DEAD'DEAD'DEADull;
     SpinLock lock;
+    bool single_threaded = false;
     std::vector<VAddr> exclusive_addresses;
     std::vector<Vector> exclusive_values;
 };
