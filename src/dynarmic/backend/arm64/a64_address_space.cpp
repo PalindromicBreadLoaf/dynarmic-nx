@@ -543,7 +543,7 @@ void A64AddressSpace::EmitPrelude() {
 
     prelude_info.end_of_prelude = code.offset();
 
-    mem.invalidate_all();
+    mem.invalidate(mem.ptr(), static_cast<std::size_t>(prelude_info.end_of_prelude));
     ProtectCodeMemory();
 }
 
