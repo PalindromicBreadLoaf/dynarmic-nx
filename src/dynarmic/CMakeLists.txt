@@ -1,6 +1,7 @@
 include(TargetArchitectureSpecificSources)
 
 add_library(dynarmic
+    backend/block_arena.h
     backend/block_range_information.cpp
     backend/block_range_information.h
     backend/exception_handler.h

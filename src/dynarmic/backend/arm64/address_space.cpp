@@ -72,6 +72,9 @@ CodePtr AddressSpace::GetOrEmit(IR::LocationDescriptor descriptor) {
     constexpr int retry_count = 4;
     for (int attempt = 0; attempt < retry_count; ++attempt) {
         try {
+            if (CodePtr block_entry = Revive(descriptor)) {
+                return block_entry;
+            }
             IR::Block ir_block = GenerateIR(descriptor);
             const EmittedBlockInfo block_info = Emit(std::move(ir_block));
             return block_info.entry_point;
@@ -294,7 +297,7 @@ void AddressSpace::Link(EmittedBlockInfo& block_info) {
     }
 }
 
-void AddressSpace::LinkBlockLinks(const CodePtr entry_point, const CodePtr target_ptr, const std::vector<BlockRelocation>& block_relocations_list) {
+void AddressSpace::LinkBlockLinks(const CodePtr entry_point, const CodePtr target_ptr, const BlockVector<BlockRelocation>& block_relocations_list) {
     using namespace oaknut;
     using namespace oaknut::util;
 
