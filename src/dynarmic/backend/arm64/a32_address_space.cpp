@@ -183,12 +183,63 @@ IR::Block A32AddressSpace::GenerateIR(IR::LocationDescriptor descriptor) const {
 }
 
 void A32AddressSpace::InvalidateCacheRanges(const boost::icl::interval_set<u32>& ranges) {
-    InvalidateBasicBlocks(block_ranges.InvalidateRanges(ranges));
+    const auto descriptors = block_ranges.InvalidateRanges(ranges);
+    if (conf.reuse_invalidated_blocks) {
+        for (const auto& descriptor : descriptors) {
+            if (const CodePtr entry_point = Get(descriptor); entry_point && guest_code.count(entry_point)) {
+                dormant_blocks[descriptor].push_back(entry_point);
+            }
+        }
+    }
+    InvalidateBasicBlocks(descriptors);
 }
 
 void A32AddressSpace::ClearCache() {
     AddressSpace::ClearCache();
     block_ranges.ClearCache();
+    guest_code.clear();
+    dormant_blocks.clear();
+}
+
+std::optional<u64> A32AddressSpace::HashGuestCode(u32 start, u32 end) const {
+    u64 hash = 0xcbf29ce484222325;
+    for (u64 address = start & ~u32{3}; address < end; address += 4) {
+        const auto word = conf.callbacks->MemoryReadCode(static_cast<u32>(address));
+        if (!word) {
+            return std::nullopt;
+        }
+        hash = (hash ^ *word) * 0x100000001b3;
+        hash ^= hash >> 32;
+    }
+    return hash;
+}
+
+void A32AddressSpace::AddBlockRange(IR::LocationDescriptor descriptor, u32 end) {
+    const u32 start = A32::LocationDescriptor{descriptor}.PC();
+    block_ranges.AddRange(boost::icl::discrete_interval<u32>::closed(start, end - 1), descriptor);
+}
+
+CodePtr A32AddressSpace::Revive(IR::LocationDescriptor descriptor) {
+    const auto iter = dormant_blocks.find(descriptor);
+    if (iter == dormant_blocks.end()) {
+        return nullptr;
+    }
+
+    auto& versions = iter.value();
+    const u32 start = A32::LocationDescriptor{descriptor}.PC();
+    for (auto version = versions.begin(); version != versions.end(); ++version) {
+        const CodePtr entry_point = *version;
+        const GuestCode expected = guest_code.at(entry_point);
+        if (HashGuestCode(start, expected.end) != expected.hash) {
+            continue;
+        }
+
+        versions.erase(version);
+        AddBlockRange(descriptor, expected.end);
+        Reinstate(descriptor, entry_point);
+        return entry_point;
+    }
+    return nullptr;
 }
 
 void A32AddressSpace::EmitPrelude() {
@@ -439,11 +490,16 @@ EmitConfig A32AddressSpace::GetEmitConfig() {
     };
 }
 
-void A32AddressSpace::RegisterNewBasicBlock(const IR::Block& block, const EmittedBlockInfo&) {
+void A32AddressSpace::RegisterNewBasicBlock(const IR::Block& block, const EmittedBlockInfo& block_info) {
     const A32::LocationDescriptor descriptor{block.Location()};
-    const A32::LocationDescriptor end_location{block.EndLocation()};
-    const auto range = boost::icl::discrete_interval<u32>::closed(descriptor.PC(), end_location.PC() - 1);
-    block_ranges.AddRange(range, descriptor);
+    const u32 end = A32::LocationDescriptor{block.EndLocation()}.PC();
+    AddBlockRange(block.Location(), end);
+
+    if (conf.reuse_invalidated_blocks && end > descriptor.PC()) {
+        if (const auto hash = HashGuestCode(descriptor.PC(), end)) {
+            guest_code.insert_or_assign(block_info.entry_point, GuestCode{end, *hash});
+        }
+    }
 }
 
 }  // namespace Dynarmic::Backend::Arm64

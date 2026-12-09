@@ -96,9 +96,9 @@ protected:
     // A IR::LocationDescriptor will have one current CodePtr.
     // However, there can be multiple other CodePtrs which are older, previously invalidated blocks.
     tsl::robin_map<IR::LocationDescriptor, CodePtr> block_entries;
-    std::map<CodePtr, IR::LocationDescriptor> reverse_block_entries;
+    std::map<CodePtr, IR::LocationDescriptor, std::less<CodePtr>, BlockAllocator<std::pair<const CodePtr, IR::LocationDescriptor>>> reverse_block_entries;
     tsl::robin_map<CodePtr, EmittedBlockInfo> block_infos;
-    tsl::robin_map<IR::LocationDescriptor, tsl::robin_set<CodePtr>> block_references;
+    tsl::robin_map<IR::LocationDescriptor, BlockSet<CodePtr>> block_references;
 
     void ClearFastDispatchTable();
     std::unique_ptr<FastDispatchEntry[]> fast_dispatch_table;

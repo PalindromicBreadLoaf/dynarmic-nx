@@ -242,6 +242,10 @@ struct UserConfig {
     /// Invoked when a block fails to allocate and the whole code cache is dropped to recover.
     std::function<void()> code_cache_full_callback = nullptr;
 
+    /// Keeps blocks dropped by InvalidateCacheRange and reinstates them if their instructions are
+    /// unchanged.
+    bool reuse_invalidated_blocks = false;
+
     /// Internal use only
     bool very_verbose_debugging_output = false;
 };

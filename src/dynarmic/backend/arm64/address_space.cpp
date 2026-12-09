@@ -110,6 +110,13 @@ void AddressSpace::InvalidateBasicBlocks(const tsl::robin_set<IR::LocationDescri
     ProtectCodeMemory();
 }
 
+void AddressSpace::Reinstate(IR::LocationDescriptor descriptor, CodePtr entry_point) {
+    UnprotectCodeMemory();
+    ASSERT(block_entries.insert({descriptor, entry_point}).second);
+    RelinkForDescriptor(descriptor, entry_point);
+    ProtectCodeMemory();
+}
+
 void AddressSpace::ClearFastDispatchTable() {
     std::fill_n(fast_dispatch_table.get(), size_t{1} << fast_dispatch_table_bits, FastDispatchEntry{});
 }
