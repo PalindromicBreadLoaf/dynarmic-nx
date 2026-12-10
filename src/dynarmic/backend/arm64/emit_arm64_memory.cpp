@@ -533,8 +533,10 @@ void FastmemEmitReadMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::In
         }
     }();
     const bool ordered = IsOrdered(args[2].GetImmediateAccType());
-    ctx.fpsr.Spill();
-    ctx.reg_alloc.SpillFlags();
+    if (!ShouldExt32(ctx)) {
+        ctx.fpsr.Spill();
+        ctx.reg_alloc.SpillFlags();
+    }
     RegAlloc::Realize(Xaddr, Rvalue);
 
     SharedLabel fallback = GenSharedLabel(), end = GenSharedLabel();
@@ -583,8 +585,10 @@ void FastmemEmitWriteMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::I
         }
     }();
     const bool ordered = IsOrdered(args[3].GetImmediateAccType());
-    ctx.fpsr.Spill();
-    ctx.reg_alloc.SpillFlags();
+    if (!ShouldExt32(ctx)) {
+        ctx.fpsr.Spill();
+        ctx.reg_alloc.SpillFlags();
+    }
     RegAlloc::Realize(Xaddr, Rvalue);
 
     SharedLabel fallback = GenSharedLabel(), end = GenSharedLabel();

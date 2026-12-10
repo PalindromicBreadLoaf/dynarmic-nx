@@ -54,11 +54,20 @@ static void* EmitWrappedReadCallTrampoline(oaknut::CodeGenerator& code, T* this_
 
     void* target = code.xptr<void*>();
     ABI_PushRegisters(code, save_regs, 0);
+    // Iniling this leaves NZCV and the accumulating FPSR live.
+    code.MRS(X1, oaknut::SystemReg::NZCV);
+    code.MRS(X2, oaknut::SystemReg::FPSR);
+    code.SUB(SP, SP, 16);
+    code.STP(X1, X2, SP, 0);
     code.LDR(X0, l_this);
     code.MOV(X1, Xscratch0);
     code.LDR(Xscratch0, l_addr);
     code.BLR(Xscratch0);
     code.MOV(Xscratch0, X0);
+    code.LDP(X1, X2, SP, 0);
+    code.ADD(SP, SP, 16);
+    code.MSR(oaknut::SystemReg::NZCV, X1);
+    code.MSR(oaknut::SystemReg::FPSR, X2);
     ABI_PopRegisters(code, save_regs, 0);
     code.RET();
 
@@ -109,11 +118,19 @@ static void* EmitWrappedWriteCallTrampoline(oaknut::CodeGenerator& code, T* this
 
     void* target = code.xptr<void*>();
     ABI_PushRegisters(code, save_regs, 0);
+    code.MRS(X3, oaknut::SystemReg::NZCV);
+    code.MRS(X4, oaknut::SystemReg::FPSR);
+    code.SUB(SP, SP, 16);
+    code.STP(X3, X4, SP, 0);
     code.LDR(X0, l_this);
     code.MOV(X1, Xscratch0);
     code.MOV(X2, Xscratch1);
     code.LDR(Xscratch0, l_addr);
     code.BLR(Xscratch0);
+    code.LDP(X3, X4, SP, 0);
+    code.ADD(SP, SP, 16);
+    code.MSR(oaknut::SystemReg::NZCV, X3);
+    code.MSR(oaknut::SystemReg::FPSR, X4);
     ABI_PopRegisters(code, save_regs, 0);
     code.RET();
 
