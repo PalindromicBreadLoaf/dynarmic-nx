@@ -69,6 +69,11 @@ template<typename V>
 std::optional<std::reference_wrapper<const ASIMDMatcher<V>>> DecodeASIMD(u32 instruction) {
     static const auto table = GetASIMDDecodeTable<V>();
 
+    // Every ASIMD encoding is under one of these two prefixes
+    if ((instruction & 0xFE000000) != 0xF2000000 && (instruction & 0xFF000000) != 0xF4000000) {
+        return std::nullopt;
+    }
+
     const auto matches_instruction = [instruction](const auto& matcher) { return matcher.Matches(instruction); };
 
     auto iter = std::find_if(table.begin(), table.end(), matches_instruction);

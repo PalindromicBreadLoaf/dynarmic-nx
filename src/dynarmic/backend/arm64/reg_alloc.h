@@ -12,6 +12,7 @@
 #include <vector>
 
 #include <mcl/assert.hpp>
+#include <boost/container/small_vector.hpp>
 #include <mcl/stdint.hpp>
 #include <mcl/type_traits/is_instance_of_template.hpp>
 #include <oaknut/oaknut.hpp>
@@ -137,7 +138,7 @@ private:
 };
 
 struct HostLocInfo final {
-    std::vector<const IR::Inst*> values;
+    boost::container::small_vector<const IR::Inst*, 2> values;
     size_t locked = 0;
     bool realized = false;
     size_t uses_this_inst = 0;
@@ -314,7 +315,7 @@ private:
     int AllocateRegister(const std::array<HostLocInfo, 32>& regs, const std::vector<int>& order) const;
     void SpillGpr(int index);
     void SpillFpr(int index);
-    int FindFreeSpill() const;
+    int FindFreeSpill();
 
     void LoadCopyInto(const IR::Value& value, oaknut::XReg reg);
     void LoadCopyInto(const IR::Value& value, oaknut::QReg reg);
@@ -332,6 +333,7 @@ private:
     std::array<HostLocInfo, 32> fprs;
     HostLocInfo flags;
     std::array<HostLocInfo, SpillCount> spills;
+    size_t spills_used = 0;
 
     mutable size_t alloc_candidate_index{};
 

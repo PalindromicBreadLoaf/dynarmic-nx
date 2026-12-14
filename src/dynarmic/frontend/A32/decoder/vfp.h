@@ -46,6 +46,11 @@ std::optional<std::reference_wrapper<const VFPMatcher<V>>> DecodeVFP(u32 instruc
         };
     }();
 
+    // Every VFP encoding is in coprocessor 10 or 11
+    if ((instruction & 0x00000E00) != 0x00000A00) {
+        return std::nullopt;
+    }
+
     const bool is_unconditional = (instruction & 0xF0000000) == 0xF0000000;
     const Table& table = is_unconditional ? tables.unconditional : tables.conditional;
 

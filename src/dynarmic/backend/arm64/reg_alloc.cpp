@@ -117,6 +117,9 @@ bool HostLocInfo::IsOneRemainingUse() const {
 }
 
 void HostLocInfo::UpdateUses() {
+    if (values.empty()) {
+        return;
+    }
     accumulated_uses += uses_this_inst;
     uses_this_inst = 0;
 
@@ -221,17 +224,19 @@ void RegAlloc::UpdateAllUses() {
         fpr.UpdateUses();
     }
     flags.UpdateUses();
-    for (auto& spill : spills) {
-        spill.UpdateUses();
+    for (size_t i = 0; i < spills_used; i++) {
+        spills[i].UpdateUses();
     }
 }
 
 void RegAlloc::AssertAllUnlocked() const {
+#ifndef NDEBUG
     const auto is_unlocked = [](const auto& i) { return !i.locked && !i.realized; };
     ASSERT(std::all_of(gprs.begin(), gprs.end(), is_unlocked));
     ASSERT(std::all_of(fprs.begin(), fprs.end(), is_unlocked));
     ASSERT(is_unlocked(flags));
     ASSERT(std::all_of(spills.begin(), spills.end(), is_unlocked));
+#endif
 }
 
 void RegAlloc::AssertNoMoreUses() const {
@@ -504,10 +509,12 @@ void RegAlloc::SpillFlags() {
     gprs[new_location_index] = std::exchange(flags, {});
 }
 
-int RegAlloc::FindFreeSpill() const {
+int RegAlloc::FindFreeSpill() {
     const auto iter = std::find_if(spills.begin(), spills.end(), [](const HostLocInfo& info) { return info.values.empty(); });
     ASSERT_MSG(iter != spills.end(), "All spill locations are full");
-    return static_cast<int>(iter - spills.begin());
+    const size_t index = static_cast<size_t>(iter - spills.begin());
+    spills_used = std::max(spills_used, index + 1);
+    return static_cast<int>(index);
 }
 
 void RegAlloc::LoadCopyInto(const IR::Value& value, oaknut::XReg reg) {
@@ -573,7 +580,8 @@ std::optional<HostLoc> RegAlloc::ValueLocation(const IR::Inst* value) const {
     if (contains_value(flags)) {
         return HostLoc{HostLoc::Kind::Flags, 0};
     }
-    if (const auto iter = std::find_if(spills.begin(), spills.end(), contains_value); iter != spills.end()) {
+    const auto spills_end = spills.begin() + spills_used;
+    if (const auto iter = std::find_if(spills.begin(), spills_end, contains_value); iter != spills_end) {
         return HostLoc{HostLoc::Kind::Spill, static_cast<int>(iter - spills.begin())};
     }
     return std::nullopt;
@@ -605,7 +613,8 @@ HostLocInfo& RegAlloc::ValueInfo(const IR::Inst* value) {
     if (contains_value(flags)) {
         return flags;
     }
-    if (const auto iter = std::find_if(spills.begin(), spills.end(), contains_value); iter != spills.end()) {
+    const auto spills_end = spills.begin() + spills_used;
+    if (const auto iter = std::find_if(spills.begin(), spills_end, contains_value); iter != spills_end) {
         return *iter;
     }
     ASSERT_FALSE("RegAlloc::ValueInfo: Value not found");
